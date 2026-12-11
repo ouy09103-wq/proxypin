@@ -64,15 +64,19 @@ jobs:
         working-directory: android
         run: |
           set -e
-          if [ ! -f key.properties ]; then
+          # app/build.gradle 用 file(storeFile) 解析，基准是 app 模块目录，
+          # 所以 keystore 必须放在 android/app/ 下；key.properties 在 android/ 下。
+          if [ ! -f key.properties ] || [ ! -f app/proxypin-keepalive.jks ]; then
             keytool -genkeypair -v \
-              -keystore proxypin-keepalive.jks \
+              -keystore app/proxypin-keepalive.jks \
+              -storetype PKCS12 \
               -alias proxypin \
               -storepass proxypin123 -keypass proxypin123 \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=ProxyPin KeepAlive, OU=Dev, O=ProxyPin, L=Shenzhen, ST=Guangdong, C=CN"
             printf 'storePassword=proxypin123\nkeyPassword=proxypin123\nkeyAlias=proxypin\nstoreFile=proxypin-keepalive.jks\n' > key.properties
           fi
+          ls -lh app/proxypin-keepalive.jks
           cat key.properties
 
       - name: Build release APK (arm64)
