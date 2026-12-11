@@ -91,23 +91,17 @@ jobs:
                   'https://maven.aliyun.com/repository/gradle-plugin',
                   'https://repo.huaweicloud.com/repository/maven/'
           ]
-          def inject = { RepositoryHandler repos ->
-              MIRRORS.each { u ->
-                  repos.maven { url u; name = "mirror-${u.hashCode()}" }
-              }
-          }
 
           beforeSettings { st ->
-              st.pluginManagement.repositories { r -> inject(r) }
-              st.dependencyResolutionManagement.repositories { r -> inject(r) }
-              // 覆盖 FAIL_ON_PROJECT_REPOS，否则 project 级仓库会被拒
-              st.dependencyResolutionManagement.repositoriesMode =
-                      RepositoriesMode.PREFER_SETTINGS
-          }
-
-          allprojects { p ->
-              p.buildscript.repositories { r -> inject(r) }
-              p.repositories { r -> inject(r) }
+              // 只往 settings 自己的仓库列表里插镜像，不动 repositoriesMode。
+              // 子构建里写的 FAIL_ON_PROJECT_REPOS 保留，这样它们不会排斥
+              // 彼此；而 settings 里的镜像是最先解析的。
+              st.pluginManagement.repositories { r ->
+                  MIRRORS.each { u -> r.maven { url u } }
+              }
+              st.dependencyResolutionManagement.repositories { r ->
+                  MIRRORS.each { u -> r.maven { url u } }
+              }
           }
           INITEOF
           echo "--- init.d written ---"
