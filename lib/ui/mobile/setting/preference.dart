@@ -9,6 +9,8 @@ import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/mobile/setting/theme.dart';
+import 'package:proxypin/native/keep_alive.dart';
+import 'package:proxypin/ui/mobile/setting/keep_alive.dart';
 
 ///设置
 ///@author wanghongen
@@ -22,28 +24,66 @@ class Preference extends StatefulWidget {
   State<StatefulWidget> createState() => _PreferenceState();
 }
 
-class _PreferenceState extends State<Preference> {
+class _PreferenceState extends State<Preference> with WidgetsBindingObserver {
   late ProxyServer proxyServer;
   late Configuration configuration;
   late AppConfiguration appConfiguration;
 
   final memoryCleanupController = TextEditingController();
+
+  /// 悬浮窗保活状态
+  bool keepAliveEnabled = false;
+  bool keepAliveCanOverlay = true;
   final memoryCleanupList = [null, 512, 1024, 2048, 4096];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     proxyServer = widget.proxyServer;
     configuration = widget.proxyServer.configuration;
     appConfiguration = widget.appConfiguration;
+
+    _loadKeepAlive();
 
     if (!memoryCleanupList.contains(appConfiguration.memoryCleanupThreshold)) {
       memoryCleanupController.text = appConfiguration.memoryCleanupThreshold.toString();
     }
   }
 
+  /// 读取原生保活开关与权限状态
+  Future<void> _loadKeepAlive() async {
+    if (!ProxyKeepAlive.supported) return;
+    try {
+      final st = await ProxyKeepAlive.status();
+      if (mounted) {
+        setState(() {
+          keepAliveEnabled = st.enabled;
+          keepAliveCanOverlay = st.canDrawOverlays;
+        });
+      }
+    } catch (e) {
+      logger.d('load keepalive state failed: $e');
+    }
+  }
+
+  /// 切换保活开关；缺悬浮窗权限时先引导授权
+  Future<void> _toggleKeepAlive(bool value) async {
+    if (value && !keepAliveCanOverlay) {
+      await ProxyKeepAlive.requestOverlayPermission();
+    }
+    final result = await ProxyKeepAlive.setEnabled(value);
+    if (mounted) setState(() => keepAliveEnabled = result);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadKeepAlive();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     memoryCleanupController.dispose();
     super.dispose();
   }
@@ -108,6 +148,24 @@ class _PreferenceState extends State<Preference> {
                     appConfiguration.flushConfig();
                   },
                 ),
+              ),
+              Divider(height: 0, thickness: 0.3, color: dividerColor),
+              // ===== 悬浮窗保活 =====
+              ListTile(
+                title: const Text('悬浮窗保活'),
+                subtitle: Text(
+                  keepAliveCanOverlay
+                      ? '锁屏/切后台/划掉任务栈后继续抓包'
+                      : '需悬浮窗权限，点开关会自动申请',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                trailing: SwitchWidget(
+                  value: keepAliveEnabled,
+                  scale: 0.8,
+                  onChanged: (value) => _toggleKeepAlive(value),
+                ),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const MobileKeepAlive())),
               ),
               Divider(height: 0, thickness: 0.3, color: dividerColor),
             ],

@@ -45,6 +45,7 @@ import 'package:proxypin/ui/mobile/setting/request_rewrite.dart';
 import 'package:proxypin/ui/mobile/setting/request_crypto.dart';
 import 'package:proxypin/ui/mobile/setting/script.dart';
 import 'package:proxypin/ui/mobile/setting/ssl.dart';
+import 'package:proxypin/ui/mobile/setting/keep_alive.dart';
 import 'package:proxypin/ui/mobile/widgets/about.dart';
 import 'package:proxypin/utils/listenable_list.dart';
 
@@ -177,6 +178,10 @@ class DrawerWidget extends StatelessWidget {
                   }
                 }),
             const WeakNetworkMenuTile(),
+            ListTile(
+                title: const Text('悬浮窗保活'),
+                leading: const Icon(Icons.layers_outlined),
+                onTap: () => navigator(context, const MobileKeepAlive())),
             ListTile(
                 title: Text(localizations.environmentVariables),
                 leading: const Icon(Icons.public),

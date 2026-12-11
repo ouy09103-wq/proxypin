@@ -1,0 +1,143 @@
+name: build-android-keepalive
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/build-android-keepalive.yml'
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      # 1.4.1 要求 flutter >=3.47.9 / dart >=3.13.7
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+
+      - name: Show versions
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Generate localizations
+        run: flutter gen-l10n || true
+
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tail -40
+
+      - name: Ensure signing keystore
+        working-directory: android
+        run: |
+          set -e
+          # app/build.gradle 的 file(storeFile) 以 app 模块为基准，必须放 app/
+          if [ ! -f key.properties ] || [ ! -f app/proxypin-keepalive.jks ]; then
+            keytool -genkeypair -v \
+              -keystore app/proxypin-keepalive.jks \
+              -storetype PKCS12 \
+              -alias proxypin \
+              -storepass proxypin123 -keypass proxypin123 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=ProxyPin KeepAlive, OU=Dev, O=ProxyPin, L=Shenzhen, ST=Guangdong, C=CN"
+            printf 'storePassword=proxypin123\nkeyPassword=proxypin123\nkeyAlias=proxypin\nstoreFile=proxypin-keepalive.jks\n' > key.properties
+          fi
+          ls -lh app/proxypin-keepalive.jks
+
+      # 全局 init 脚本：在 composite build(flutter_tools/gradle) 之前生效。
+      # 那些子构建的 settings 里硬编码 FAIL_ON_PROJECT_REPOS，
+      # 所以项目级注入无效，只往 settings 列表里插镜像、不动 repositoriesMode。
+      - name: Inject global Gradle mirrors (avoid 429 on Maven Central)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/ci-mirrors.gradle <<'INITEOF'
+          def MIRRORS = [
+                  'https://maven.aliyun.com/repository/public',
+                  'https://maven.aliyun.com/repository/google',
+                  'https://maven.aliyun.com/repository/gradle-plugin',
+                  'https://repo.huaweicloud.com/repository/maven/'
+          ]
+
+          beforeSettings { st ->
+              st.pluginManagement.repositories { r ->
+                  MIRRORS.each { u -> r.maven { url u } }
+              }
+              st.dependencyResolutionManagement.repositories { r ->
+                  MIRRORS.each { u -> r.maven { url u } }
+              }
+          }
+          INITEOF
+          echo '--- init.d ready ---'
+
+      - name: Warm up Gradle plugin cache
+        continue-on-error: true
+        working-directory: android
+        run: |
+          for i in 1 2 3; do
+            ./gradlew --no-daemon help -q && break || sleep 15
+          done
+
+      - name: Build release APK (arm64)
+        run: |
+          export GRADLE_OPTS="-Dorg.gradle.internal.repository.max.retries=10 -Dorg.gradle.internal.repository.initial.backoff=2000"
+          for i in 1 2 3; do
+            echo "=== attempt $i ==="
+            if flutter build apk --release \
+                 --target-platform android-arm64 \
+                 --build-name 1.4.1-keepalive \
+                 --build-number 43 ; then
+              echo "build ok on attempt $i"
+              break
+            fi
+            echo "attempt $i failed"
+            sleep 20
+            if [ "$i" = "3" ]; then echo 'all attempts failed'; exit 1; fi
+          done
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find build/app/outputs -name '*.apk' -exec ls -lh {} \;
+          cp build/app/outputs/flutter-apk/app-release.apk out/proxypin-keepalive-1.4.1-arm64.apk
+          md5sum out/*.apk
+          ls -lh out
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxypin-keepalive-1.4.1-arm64
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30

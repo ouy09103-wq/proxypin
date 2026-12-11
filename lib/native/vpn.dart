@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/util/logger.dart';
+import 'package:proxypin/native/keep_alive.dart';
 
 class Vpn {
   static const MethodChannel proxyVpnChannel = MethodChannel('com.proxy/proxyVpn');
@@ -31,11 +32,29 @@ class Vpn {
       "proxyPassDomains": proxyPassDomains,
     });
     isVpnStarted = true;
+    // 开启 VPN 抓包 -> 自动拉起悬浮窗保活
+    _syncKeepAlive();
+  }
+
+  /// VPN 起来时同步保活（只在用户开过保活开关时生效）
+  static void _syncKeepAlive() {
+    if (!ProxyKeepAlive.supported) return;
+    ProxyKeepAlive.ensure().catchError((e) {
+      logger.d("keepalive ensure failed: $e");
+      return false;
+    });
   }
 
   static void stopVpn() {
     proxyVpnChannel.invokeMethod("stopVpn");
     isVpnStarted = false;
+    // 关闭抓包 -> 释放悬浮窗与 WakeLock
+    if (ProxyKeepAlive.supported) {
+      ProxyKeepAlive.release().catchError((e) {
+        logger.d("keepalive release failed: $e");
+        return false;
+      });
+    }
   }
 
   //重启vpn
