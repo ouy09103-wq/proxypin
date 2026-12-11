@@ -1,0 +1,98 @@
+name: build-android-keepalive
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/build-android-keepalive.yml'
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      # pubspec.lock 要求 dart >=3.12.2 / flutter >=3.44.0
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.9
+          channel: stable
+          cache: true
+
+      - name: Show versions
+        run: |
+          flutter --version
+          dart --version
+          java -version
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Generate localizations
+        run: flutter gen-l10n || true
+
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tail -40
+
+      - name: Ensure signing keystore
+        working-directory: android
+        run: |
+          set -e
+          if [ ! -f key.properties ]; then
+            keytool -genkeypair -v \
+              -keystore proxypin-keepalive.jks \
+              -alias proxypin \
+              -storepass proxypin123 -keypass proxypin123 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=ProxyPin KeepAlive, OU=Dev, O=ProxyPin, L=Shenzhen, ST=Guangdong, C=CN"
+            printf 'storePassword=proxypin123\nkeyPassword=proxypin123\nkeyAlias=proxypin\nstoreFile=proxypin-keepalive.jks\n' > key.properties
+          fi
+          cat key.properties
+
+      - name: Build release APK (arm64)
+        run: |
+          flutter build apk --release \
+            --target-platform android-arm64 \
+            --build-name 1.4.0-keepalive \
+            --build-number 42
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          find build/app/outputs -name '*.apk' -exec ls -lh {} \;
+          cp build/app/outputs/flutter-apk/app-release.apk out/proxypin-keepalive-arm64.apk
+          ls -lh out
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxypin-keepalive-arm64
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30
