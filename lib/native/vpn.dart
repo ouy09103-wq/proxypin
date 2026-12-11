@@ -38,9 +38,9 @@ class Vpn {
 
   /// VPN 状态变化时同步保活服务（只在用户手动开过保活开关时生效）
   static void _syncKeepAlive(bool vpnRunning) {
-    if (!KeepAlive.supported) return;
+    if (!ProxyKeepAlive.supported) return;
     if (vpnRunning) {
-      KeepAlive.ensure().catchError((e) {
+      ProxyKeepAlive.ensure().catchError((e) {
         logger.d("keepalive start failed: $e");
         return false;
       });
@@ -51,8 +51,8 @@ class Vpn {
     proxyVpnChannel.invokeMethod("stopVpn");
     isVpnStarted = false;
     // 关闭抓包 -> 释放悬浮窗与 WakeLock，不白耗电
-    if (KeepAlive.supported) {
-      KeepAlive.release().catchError((e) {
+    if (ProxyKeepAlive.supported) {
+      ProxyKeepAlive.release().catchError((e) {
         logger.d("keepalive stop failed: $e");
         return false;
       });

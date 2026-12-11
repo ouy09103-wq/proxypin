@@ -11,7 +11,7 @@ class MobileKeepAlive extends StatefulWidget {
 }
 
 class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingObserver {
-  KeepAliveStatus? _status;
+  ProxyKeepAliveStatus? _status;
   bool _loading = true;
 
   @override
@@ -34,12 +34,12 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
   }
 
   Future<void> _refresh() async {
-    if (!KeepAlive.supported) {
+    if (!ProxyKeepAlive.supported) {
       if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final s = await KeepAlive.status();
+      final s = await ProxyKeepAlive.status();
       if (mounted) {
         setState(() {
           _status = s;
@@ -74,7 +74,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   subtitle: const Text('挂一个透明探针窗口，阻止系统冻结进程'),
                   value: _status?.enabled ?? false,
                   onChanged: (v) async {
-                    final s = await KeepAlive.setEnabled(v);
+                    final s = await ProxyKeepAlive.setEnabled(v);
                     await _refresh();
                     _toast(s ? '保活已开启' : '保活已关闭');
                   },
@@ -85,7 +85,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   subtitle: const Text('1dp 不可见覆盖层；关闭后只剩前台服务保活'),
                   value: _status?.overlayEnabled ?? true,
                   onChanged: (v) async {
-                    await KeepAlive.setOverlayEnabled(v);
+                    await ProxyKeepAlive.setOverlayEnabled(v);
                     await _refresh();
                   },
                   secondary: const Icon(Icons.crop_square),
@@ -95,7 +95,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   subtitle: const Text('重启后延迟拉起保活服务'),
                   value: _status?.bootStart ?? true,
                   onChanged: (v) async {
-                    await KeepAlive.setBootStartEnabled(v);
+                    await ProxyKeepAlive.setBootStartEnabled(v);
                     await _refresh();
                   },
                   secondary: const Icon(Icons.restart_alt),
@@ -108,7 +108,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   desc: '不授权则探针无法创建，保活强度大幅下降',
                   granted: _status?.canDrawOverlays ?? false,
                   onTap: () async {
-                    await KeepAlive.requestOverlayPermission();
+                    await ProxyKeepAlive.requestOverlayPermission();
                     _toast('请在系统页面允许"显示在其他应用上层"');
                   },
                 ),
@@ -118,7 +118,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   desc: '授予后系统不会在息屏时杀掉后台进程',
                   granted: _status?.ignoringBatteryOptimizations ?? false,
                   onTap: () async {
-                    await KeepAlive.requestIgnoreBatteryOptimization();
+                    await ProxyKeepAlive.requestIgnoreBatteryOptimization();
                     _toast('请在弹窗中选择"允许"');
                   },
                 ),
@@ -128,7 +128,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   desc: '看门狗每 15 分钟自检；不授权会退化为非精确闹钟',
                   granted: _status?.canScheduleExactAlarms ?? true,
                   onTap: () async {
-                    await KeepAlive.requestExactAlarmPermission();
+                    await ProxyKeepAlive.requestExactAlarmPermission();
                     _toast('请在系统页面允许"闹钟和提醒"');
                   },
                 ),
@@ -137,7 +137,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   title: '通知权限',
                   desc: '前台服务通知被关闭会降低进程优先级',
                   granted: true,
-                  onTap: () => KeepAlive.requestNotificationSettings(),
+                  onTap: () => ProxyKeepAlive.requestNotificationSettings(),
                   actionText: '去设置',
                 ),
                 const Divider(height: 24),
@@ -152,7 +152,7 @@ class _MobileKeepAliveState extends State<MobileKeepAlive> with WidgetsBindingOb
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
-                    final ok = await KeepAlive.openAutostartSettings();
+                    final ok = await ProxyKeepAlive.openAutostartSettings();
                     if (!ok) _toast('没有可跳转的系统页面');
                   },
                 ),

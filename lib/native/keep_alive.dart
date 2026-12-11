@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-class KeepAliveStatus {
+class ProxyKeepAliveStatus {
   final bool enabled;
   final bool running;
   final bool overlayEnabled;
@@ -17,7 +17,7 @@ class KeepAliveStatus {
   final String romTag;
   final int sdkInt;
 
-  const KeepAliveStatus({
+  const ProxyKeepAliveStatus({
     required this.enabled,
     required this.running,
     required this.overlayEnabled,
@@ -30,7 +30,7 @@ class KeepAliveStatus {
     required this.sdkInt,
   });
 
-  factory KeepAliveStatus.fromMap(Map<dynamic, dynamic> m) => KeepAliveStatus(
+  factory ProxyKeepAliveStatus.fromMap(Map<dynamic, dynamic> m) => ProxyKeepAliveStatus(
         enabled: m['enabled'] as bool? ?? false,
         running: m['running'] as bool? ?? false,
         overlayEnabled: m['overlayEnabled'] as bool? ?? true,
@@ -50,7 +50,7 @@ class KeepAliveStatus {
       (!overlayEnabled || canDrawOverlays) &&
       ignoringBatteryOptimizations;
 
-  KeepAliveStatus copyWith({bool? enabled, bool? running}) => KeepAliveStatus(
+  ProxyKeepAliveStatus copyWith({bool? enabled, bool? running}) => ProxyKeepAliveStatus(
         enabled: enabled ?? this.enabled,
         running: running ?? this.running,
         overlayEnabled: overlayEnabled,
@@ -64,16 +64,16 @@ class KeepAliveStatus {
       );
 }
 
-class KeepAlive {
+class ProxyKeepAlive {
   static const MethodChannel _channel = MethodChannel('com.proxy/keepAlive');
 
   static bool get supported => Platform.isAndroid;
 
   /// 完整状态快照
-  static Future<KeepAliveStatus> status() async {
+  static Future<ProxyKeepAliveStatus> status() async {
     if (!supported) return _fallback;
     final map = await _channel.invokeMethod<Map>('status');
-    return KeepAliveStatus.fromMap(map ?? const {});
+    return ProxyKeepAliveStatus.fromMap(map ?? const {});
   }
 
   /// VPN 开抓时调用：只在用户已开启保活开关时才真正拉起
@@ -143,7 +143,7 @@ class KeepAlive {
   static Future<String> romTag() async =>
       supported ? (await _channel.invokeMethod<String>('romTag') ?? 'AOSP') : 'AOSP';
 
-  static const KeepAliveStatus _fallback = KeepAliveStatus(
+  static const ProxyKeepAliveStatus _fallback = ProxyKeepAliveStatus(
     enabled: false,
     running: false,
     overlayEnabled: false,
