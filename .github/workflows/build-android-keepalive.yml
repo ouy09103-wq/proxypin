@@ -79,12 +79,31 @@ jobs:
           ls -lh app/proxypin-keepalive.jks
           cat key.properties
 
+      - name: Inject Maven mirrors (avoid 429 from Maven Central)
+        run: |
+          cp android/ci/ci-mirrors.init.gradle /tmp/ci-mirrors.init.gradle
+          cat /tmp/ci-mirrors.init.gradle
+
       - name: Build release APK (arm64)
         run: |
-          flutter build apk --release \
-            --target-platform android-arm64 \
-            --build-name 1.4.0-keepalive \
-            --build-number 42
+          # Maven Central 在 GH Actions 上会 429，用 init script 注入镜像；失败自动重试三次
+          export GRADLE_OPTS="-Dorg.gradle.internal.repository.max.retries=10 -Dorg.gradle.internal.repository.initial.backoff=2000"
+          for i in 1 2 3; do
+            echo "=== attempt $i ==="
+            if flutter build apk --release \
+                 --target-platform android-arm64 \
+                 --build-name 1.4.0-keepalive \
+                 --build-number 42 \
+                 -Pandroid.enableJetifier=true \
+                 ; then
+              echo "build ok on attempt $i"
+              break
+            fi
+            echo "attempt $i failed, cleaning gradle caches for retry..."
+            rm -rf ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin || true
+            sleep 20
+            if [ "$i" = "3" ]; then echo 'all attempts failed'; exit 1; fi
+          done
 
       - name: Collect artifacts
         run: |
