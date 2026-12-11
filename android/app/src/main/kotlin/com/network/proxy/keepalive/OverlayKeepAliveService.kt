@@ -186,6 +186,13 @@ class OverlayKeepAliveService : Service() {
     private fun attachProbe() {
         mainHandler.removeCallbacks(reattachRunnable)
 
+        // 用户关掉"透明探针窗口"时，只剩前台服务 + WakeLock + watchdog 三层
+        if (!KeepAliveManager.isOverlayEnabled(this)) {
+            detachProbe()
+            Log.d(TAG, "probe disabled by user")
+            return
+        }
+
         if (!canDrawOverlays()) {
             Log.w(TAG, "overlay permission missing, probe skipped")
             return
