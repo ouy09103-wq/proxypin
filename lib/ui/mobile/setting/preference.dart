@@ -162,7 +162,8 @@ class _PreferenceState extends State<Preference> with WidgetsBindingObserver {
                         value: keepAliveEnabled,
                         scale: 0.8,
                         onChanged: (value) => _toggleKeepAlive(value)),
-                    onTap: () => navigator(context, const MobileKeepAlive()),
+                    onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const MobileKeepAlive())),
                 ),
                 Divider(height: 0, thickness: 0.3, color: dividerColor),
               ],
