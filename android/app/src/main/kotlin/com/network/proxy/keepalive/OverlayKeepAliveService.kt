@@ -79,7 +79,15 @@ class OverlayKeepAliveService : Service() {
             val intent = Intent(context, OverlayKeepAliveService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Throwable) {
+                Log.w(TAG, "stop request failed: ${e.message}")
+            }
         }
     }
 
@@ -92,12 +100,30 @@ class OverlayKeepAliveService : Service() {
     /** 探针被系统移除后延迟重挂 */
     private val reattachRunnable = Runnable { attachProbe() }
 
+    /**
+     * Android 11+ 规定向 WindowManager 添加窗口必须使用带 display 的 Context，
+     * 直接拿 Service 的 getSystemService(WINDOW_SERVICE) 会报 "Unable to add window"。
+     */
+    private fun obtainWindowManager(): WindowManager? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return try {
+                createWindowContext(overlayWindowType(), null)
+                    .getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            } catch (e: Throwable) {
+                Log.w(TAG, "createWindowContext failed: ${e.message}")
+                getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            }
+        }
+        @Suppress("DEPRECATION")
+        return getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         isRunning = true
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        windowManager = obtainWindowManager()
         ensureChannel()
         startForegroundCompat()
         acquireWakeLock()
@@ -159,6 +185,13 @@ class OverlayKeepAliveService : Service() {
 
     private fun attachProbe() {
         mainHandler.removeCallbacks(reattachRunnable)
+
+        // 用户关掉"透明探针窗口"时，只剩前台服务 + WakeLock + watchdog 三层
+        if (!KeepAliveManager.isOverlayEnabled(this)) {
+            detachProbe()
+            Log.d(TAG, "probe disabled by user")
+            return
+        }
 
         if (!canDrawOverlays()) {
             Log.w(TAG, "overlay permission missing, probe skipped")
