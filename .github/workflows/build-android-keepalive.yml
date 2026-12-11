@@ -79,10 +79,49 @@ jobs:
           ls -lh app/proxypin-keepalive.jks
           cat key.properties
 
-      - name: Inject Maven mirrors (avoid 429 from Maven Central)
+      - name: Inject global Gradle mirrors (avoid 429 on Maven Central)
         run: |
-          cp android/ci/ci-mirrors.init.gradle /tmp/ci-mirrors.init.gradle
-          cat /tmp/ci-mirrors.init.gradle
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/ci-mirrors.gradle <<'INITEOF'
+          // 全局 init 脚本：在 composite build（flutter_tools/gradle）之前生效，
+          // 因为这些子构建的 settings 里写了 FAIL_ON_PROJECT_REPOS，项目级仓库注入无效。
+          def MIRRORS = [
+                  'https://maven.aliyun.com/repository/public',
+                  'https://maven.aliyun.com/repository/google',
+                  'https://maven.aliyun.com/repository/gradle-plugin',
+                  'https://repo.huaweicloud.com/repository/maven/'
+          ]
+          def inject = { RepositoryHandler repos ->
+              MIRRORS.each { u ->
+                  repos.maven { url u; name = "mirror-${u.hashCode()}" }
+              }
+          }
+
+          beforeSettings { st ->
+              st.pluginManagement.repositories { r -> inject(r) }
+              st.dependencyResolutionManagement.repositories { r -> inject(r) }
+              // 覆盖 FAIL_ON_PROJECT_REPOS，否则 project 级仓库会被拒
+              st.dependencyResolutionManagement.repositoriesMode =
+                      RepositoriesMode.PREFER_SETTINGS
+          }
+
+          allprojects { p ->
+              p.buildscript.repositories { r -> inject(r) }
+              p.repositories { r -> inject(r) }
+          }
+          INITEOF
+          echo "--- init.d written ---"
+          cat ~/.gradle/init.d/ci-mirrors.gradle
+
+
+      - name: Warm up Gradle plugin cache
+        continue-on-error: true
+        working-directory: android
+        run: |
+          # 提前单独拉kotlin/AGP 插件，失败不阻断（真构建会再试）
+          for i in 1 2 3; do
+            ./gradlew --no-daemon help -q && break || sleep 15
+          done
 
       - name: Build release APK (arm64)
         run: |

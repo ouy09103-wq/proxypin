@@ -1,9 +1,5 @@
 allprojects {
     repositories {
-        // CI 环境下 Maven Central 会 429，前置镜像
-        maven { url 'https://maven.aliyun.com/repository/public' }
-        maven { url 'https://maven.aliyun.com/repository/google' }
-        maven { url 'https://repo.huaweicloud.com/repository/maven/' }
         google()
         mavenCentral()
     }

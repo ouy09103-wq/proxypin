@@ -13,11 +13,6 @@ pluginManagement {
     includeBuild("${settings.ext.flutterSdkPath}/packages/flutter_tools/gradle")
 
     repositories {
-        // CI 环境下 repo.maven.apache.org 会间歇 429，前置镜像兜底
-        maven { url 'https://maven.aliyun.com/repository/public' }
-        maven { url 'https://maven.aliyun.com/repository/google' }
-        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-        maven { url 'https://repo.huaweicloud.com/repository/maven/' }
         google()
         mavenCentral()
         gradlePluginPortal()
